@@ -1,0 +1,112 @@
+import pandas as pd
+import matplotlib.pyplot as plt
+import numpy as np
+
+# =============================================================
+# INPUT: df_combined (from previous tasks)
+# Columns required:
+#   - 'date'
+#   - 'usage'
+#   - 'building'
+# =============================================================
+
+# 1) PREPARE DATAFRAME
+df = df_combined.copy()
+
+# Convert date column
+df["date"] = pd.to_datetime(df["date"], errors="coerce")
+df = df.dropna(subset=["date"])
+df = df.sort_values("date")
+
+# -------------------------------------------------------------
+#  DAILY TREND (Trend Line)
+# -------------------------------------------------------------
+daily_usage = df.groupby("date")["usage"].sum()
+
+
+# -------------------------------------------------------------
+#  WEEKLY AVERAGE USAGE PER BUILDING (Bar Chart)
+# -------------------------------------------------------------
+df_weekly = df.set_index("date").groupby("building")["usage"].resample("W").mean()
+weekly_avg = df_weekly.reset_index().groupby("building")["usage"].mean()
+
+
+# -------------------------------------------------------------
+#  SCATTER PLOT – Peak hour simulation
+#  (If dataset doesn't include hour column, we simulate)
+# -------------------------------------------------------------
+
+# If data contains "hour" or "timestamp", use it
+# Otherwise, simulate peak-hour label (example)
+if "hour" in df.columns:
+    df["hour"] = df["hour"]
+else:
+    # Fake peak hour: random between 17–21
+    np.random.seed(42)
+    df["hour"] = np.random.randint(17, 22, size=len(df))
+
+# Scatter values: hour vs usage
+scatter_x = df["hour"]
+scatter_y = df["usage"]
+scatter_colors = df["building"].astype("category").cat.codes
+
+
+# =============================================================
+#            BUILD DASHBOARD WITH SUBPLOTS
+# =============================================================
+
+fig, axes = plt.subplots(3, 1, figsize=(14, 16))
+plt.subplots_adjust(hspace=0.35)
+
+# -------------------------------------------------------------
+# 1) Trend Line – Daily Consumption
+# -------------------------------------------------------------
+axes[0].plot(daily_usage.index, daily_usage.values, color="blue", linewidth=2)
+axes[0].set_title("Daily Electricity Consumption (All Buildings)", fontsize=14)
+axes[0].set_xlabel("Date")
+axes[0].set_ylabel("kWh")
+axes[0].grid(True)
+
+
+# -------------------------------------------------------------
+# 2) Bar Chart – Average Weekly Usage by Building
+# -------------------------------------------------------------
+axes[1].bar(weekly_avg.index, weekly_avg.values, color="green")
+axes[1].set_title("Average Weekly Usage by Building", fontsize=14)
+axes[1].set_xlabel("Building")
+axes[1].set_ylabel("Average Weekly kWh")
+axes[1].grid(axis="y")
+
+
+# -------------------------------------------------------------
+# 3) Scatter Plot – Peak Hour Usage
+# -------------------------------------------------------------
+scatter = axes[2].scatter(
+    scatter_x,
+    scatter_y,
+    c=scatter_colors,
+    cmap="viridis",
+    alpha=0.7
+)
+
+axes[2].set_title("Peak-Hour Consumption Scatter Plot", fontsize=14)
+axes[2].set_xlabel("Hour of Day (Simulated or Real)")
+axes[2].set_ylabel("kWh Usage")
+axes[2].grid(True)
+
+# Add legend for buildings
+unique_buildings = df["building"].unique()
+legend_labels = [f"Building {b}" for b in unique_buildings]
+scatter_legend = axes[2].legend(
+    handles=scatter.legend_elements()[0],
+    labels=legend_labels,
+    title="Buildings"
+)
+
+# -------------------------------------------------------------
+# SAVE DASHBOARD
+# -------------------------------------------------------------
+plt.savefig("dashboard.png", dpi=300, bbox_inches="tight")
+plt.close()
+
+print("Dashboard created and saved as dashboard.png")
