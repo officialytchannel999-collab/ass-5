@@ -1,0 +1,109 @@
+import pandas as pd
+import numpy as np
+
+# ================================================================
+# INPUT: df_combined (from Task 1)
+# Must contain:
+#  - a datetime column ("date")
+#  - a numeric usage column ("usage" or "electricity")
+#  - building metadata ("building")
+# ================================================================
+
+def prepare_dataframe(df):
+    """
+    Ensures the dataframe has a datetime index for resampling.
+    """
+    df = df.copy()
+
+    # Detect the date column automatically
+    date_col = None
+    for c in df.columns:
+        if "date" in c.lower():
+            date_col = c
+            break
+
+    if date_col is None:
+        raise ValueError("No date column detected (column containing 'date' required).")
+
+    # Convert to datetime
+    df[date_col] = pd.to_datetime(df[date_col], errors='coerce')
+    df = df.dropna(subset=[date_col])
+    df = df.set_index(date_col)
+
+    return df
+
+
+# ================================================================
+# FUNCTION 1: DAILY TOTALS
+# ================================================================
+def calculate_daily_totals(df, usage_col="usage"):
+    """
+    Returns a DataFrame of daily usage totals.
+    """
+    daily = df.resample("D")[usage_col].sum().to_frame(name="daily_total")
+    return daily
+
+
+# ================================================================
+# FUNCTION 2: WEEKLY AGGREGATES
+# ================================================================
+def calculate_weekly_aggregates(df, usage_col="usage"):
+    """
+    Returns weekly totals, means, mins, and maxes.
+    """
+    weekly = df.resample("W")[usage_col].agg(
+        weekly_total="sum",
+        weekly_mean="mean",
+        weekly_min="min",
+        weekly_max="max"
+    )
+    return weekly
+
+
+# ================================================================
+# FUNCTION 3: BUILDING-WISE SUMMARY
+# ================================================================
+def building_wise_summary(df, usage_col="usage"):
+    """
+    Returns a dictionary with summary statistics per building:
+        - total
+        - mean
+        - min
+        - max
+    """
+    summary = {}
+
+    grouped = df.groupby("building")[usage_col]
+
+    for building, data in grouped:
+        summary[building] = {
+            "total_usage": data.sum(),
+            "mean_usage": data.mean(),
+            "min_usage": data.min(),
+            "max_usage": data.max()
+        }
+
+    return summary
+
+
+# ================================================================
+# MAIN EXECUTION (example)
+# ================================================================
+# Prepare df for resampling
+df_clean = prepare_dataframe(df_combined)
+
+# Calculate daily totals
+daily_totals_df = calculate_daily_totals(df_clean, usage_col="usage")
+print("\n===== DAILY TOTALS =====")
+print(daily_totals_df.head())
+
+# Calculate weekly aggregates
+weekly_aggregates_df = calculate_weekly_aggregates(df_clean, usage_col="usage")
+print("\n===== WEEKLY AGGREGATES =====")
+print(weekly_aggregates_df.head())
+
+# Building-wise summary (dictionary)
+building_summary = building_wise_summary(df_clean, usage_col="usage")
+print("\n===== BUILDING SUMMARY =====")
+for bld, stats in building_summary.items():
+    print(bld, stats)
