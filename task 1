@@ -1,0 +1,109 @@
+import pandas as pd
+import numpy as np
+from pathlib import Path
+import logging
+
+# ==========================================================
+# LOGGING SETUP
+# ==========================================================
+log_dir = Path("logs")
+log_dir.mkdir(exist_ok=True)
+
+logging.basicConfig(
+    filename=log_dir / "data_ingestion.log",
+    level=logging.INFO,
+    format="%(asctime)s - %(levelname)s - %(message)s"
+)
+
+logger = logging.getLogger("data_ingestion")
+
+
+# ==========================================================
+# DATA INGESTION
+# ==========================================================
+
+data_dir = Path("data")   # Directory where all CSV files are stored
+
+if not data_dir.exists():
+    logger.error(f"Data directory not found: {data_dir}")
+    raise FileNotFoundError(f"Missing folder: {data_dir}")
+
+# Combined DataFrame
+df_combined = pd.DataFrame()
+
+# Loop through .csv files
+csv_files = list(data_dir.glob("*.csv"))
+
+if not csv_files:
+    logger.error("No CSV files found in the /data/ directory.")
+    print("No CSV files found — please add files to the /data/ folder.")
+
+for csv_file in csv_files:
+
+    try:
+        logger.info(f"Reading file: {csv_file}")
+
+        # Read CSV safely
+        df = pd.read_csv(csv_file, on_bad_lines="skip")
+
+        # Extract metadata from filename
+        # Example filenames:
+        #   buildingA_2021_01.csv
+        #   buildingB_July.csv
+        #   WestWing-2020-12.csv
+
+        filename = csv_file.stem.lower()
+
+        # Extract building name
+        if "_" in filename:
+            building = filename.split("_")[0]
+        elif "-" in filename:
+            building = filename.split("-")[0]
+        else:
+            building = filename
+
+        # Extract month from filename (supports digits or month names)
+        month = None
+        for token in filename.replace("-", "_").split("_"):
+            # Numeric month (01 to 12)
+            if token.isdigit() and 1 <= int(token) <= 12:
+                month = int(token)
+            # Month names
+            months = ["jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec"]
+            if token[:3] in months:
+                month = token[:3].title()
+
+        # Add metadata columns
+        df["building"] = building
+        df["month"] = month
+
+        # Append to master DataFrame
+        df_combined = pd.concat([df_combined, df], ignore_index=True)
+
+        logger.info(f"Successfully loaded: {csv_file}")
+
+    except FileNotFoundError:
+        logger.error(f"File not found: {csv_file}")
+        print(f"Error: Missing file -> {csv_file}")
+
+    except pd.errors.EmptyDataError:
+        logger.error(f"Empty or corrupted CSV skipped: {csv_file}")
+        print(f"Warning: Empty or corrupt file skipped -> {csv_file}")
+
+    except Exception as e:
+        logger.error(f"Error reading {csv_file}: {e}")
+        print(f"Unexpected error while reading {csv_file}. See logs.")
+
+
+# ==========================================================
+# FINAL CLEANUP
+# ==========================================================
+
+# Drop rows where ALL columns are NaN
+df_combined.dropna(how="all", inplace=True)
+
+print("Data ingestion complete!")
+print("Combined DataFrame shape:", df_combined.shape)
+print(df_combined.head())
+
+# df_combined is now ready for further cleaning & analysis
