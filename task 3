@@ -1,0 +1,143 @@
+from datetime import datetime
+import pandas as pd
+from pathlib import Path
+
+
+# ============================================================
+# MeterReading CLASS
+# ============================================================
+class MeterReading:
+    """Represents an individual electricity reading (timestamp + kWh)."""
+
+    def __init__(self, timestamp, kwh):
+        self.timestamp = pd.to_datetime(timestamp)
+        self.kwh = float(kwh)
+
+    def __repr__(self):
+        return f"MeterReading(timestamp={self.timestamp}, kwh={self.kwh})"
+
+
+# ============================================================
+# Building CLASS
+# ============================================================
+class Building:
+    """Represents a building with many meter readings."""
+
+    def __init__(self, name):
+        self.name = name
+        self.meter_readings = []
+
+    # -----------------------------------------
+    def add_reading(self, timestamp, kwh):
+        """Add a new MeterReading object."""
+        reading = MeterReading(timestamp, kwh)
+        self.meter_readings.append(reading)
+
+    # -----------------------------------------
+    def calculate_total_consumption(self):
+        """Return total kWh consumed."""
+        return sum(r.kwh for r in self.meter_readings)
+
+    # -----------------------------------------
+    def generate_report(self):
+        """Generate a summary dictionary."""
+        if not self.meter_readings:
+            return {"building": self.name, "total_kwh": 0, "num_readings": 0}
+
+        total = self.calculate_total_consumption()
+        kwh_values = [r.kwh for r in self.meter_readings]
+
+        report = {
+            "building": self.name,
+            "num_readings": len(self.meter_readings),
+            "total_kwh": total,
+            "mean_kwh": sum(kwh_values) / len(kwh_values),
+            "max_kwh": max(kwh_values),
+            "min_kwh": min(kwh_values),
+        }
+        return report
+
+    # -----------------------------------------
+    def to_dataframe(self):
+        """Convert meter readings to a Pandas DataFrame."""
+        data = {
+            "timestamp": [r.timestamp for r in self.meter_readings],
+            "kwh": [r.kwh for r in self.meter_readings]
+        }
+        return pd.DataFrame(data).sort_values("timestamp")
+
+    def __repr__(self):
+        return f"Building(name={self.name}, readings={len(self.meter_readings)})"
+
+
+# ============================================================
+# BuildingManager CLASS
+# ============================================================
+class BuildingManager:
+    """Handles multiple Building objects."""
+
+    def __init__(self):
+        self.buildings = {}
+
+    # -----------------------------------------
+    def get_or_create_building(self, name):
+        """Create or return existing building."""
+        if name not in self.buildings:
+            self.buildings[name] = Building(name)
+        return self.buildings[name]
+
+    # -----------------------------------------
+    def load_from_dataframe(self, df, timestamp_col="date", usage_col="usage"):
+        """
+        Load meter readings from df_combined (from Task 1).
+        df must contain columns: [timestamp_col, usage_col, building].
+        """
+        df = df.copy()
+        df[timestamp_col] = pd.to_datetime(df[timestamp_col], errors="coerce")
+        df = df.dropna(subset=[timestamp_col, usage_col, "building"])
+
+        for _, row in df.iterrows():
+            building_obj = self.get_or_create_building(row["building"])
+            building_obj.add_reading(timestamp=row[timestamp_col], kwh=row[usage_col])
+
+    # -----------------------------------------
+    def get_building_reports(self):
+        """Return summary reports for all buildings."""
+        return {name: b.generate_report() for name, b in self.buildings.items()}
+
+    # -----------------------------------------
+    def to_dataframe(self):
+        """Return all building reports as a single DataFrame."""
+        reports = self.get_building_reports()
+        return pd.DataFrame(reports).T
+
+
+# ============================================================
+# EXAMPLE USAGE (End-to-End)
+# ============================================================
+if __name__ == "__main__":
+    # Example small dataset mimicking df_combined from Task 1
+    data = {
+        "date": ["2023-01-01", "2023-01-01", "2023-01-02", "2023-01-02"],
+        "usage": [120, 150, 95, 130],
+        "building": ["A", "B", "A", "B"]
+    }
+    df_example = pd.DataFrame(data)
+
+    manager = BuildingManager()
+
+    # Load DataFrame into OOP structure
+    manager.load_from_dataframe(df_example)
+
+    # Generate per-building reports
+    reports = manager.get_building_reports()
+    print("\n===== BUILDING REPORTS =====")
+    for bld, report in reports.items():
+        print(report)
+
+    # Convert one building’s readings to DataFrame
+    building_A = manager.get_or_create_building("A")
+    print("\n===== BUILDING A DATAFRAME =====")
+    print(building_A.to_dataframe())
+
+    print("\nProcess Complete.")
